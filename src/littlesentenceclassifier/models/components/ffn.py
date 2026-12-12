@@ -1,11 +1,15 @@
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 
 class SwiGLU(nn.Module):
     def __init__(self, input_dim: int, intermediate_dim: int, output_dim: int) -> None:
         super().__init__()
+
+        self.input_dim = input_dim
+        self.intermediate_dim = intermediate_dim
+        self.output_dim = output_dim
 
         self.in_proj: nn.Linear = nn.Linear(
             in_features=input_dim, out_features=intermediate_dim, bias=False
@@ -27,13 +31,18 @@ class SwiGLU(nn.Module):
 
 
 class MLP(nn.Module):
-    def __init__(self, input_dim: int, intermediate_dim: int, out_dim: int) -> None:
+    def __init__(self, input_dim: int, intermediate_dim: int, output_dim: int) -> None:
         super().__init__()
+
+        self.input_dim = input_dim
+        self.intermediate_dim = intermediate_dim
+        self.output_dim = output_dim
+
         self.in_proj: nn.Linear = nn.Linear(
             in_features=input_dim, out_features=intermediate_dim
         )
         self.out_proj: nn.Linear = nn.Linear(
-            in_features=intermediate_dim, out_features=out_dim
+            in_features=intermediate_dim, out_features=output_dim
         )
         self.activation: nn.SiLU = nn.SiLU()
 
