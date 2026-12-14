@@ -1,5 +1,8 @@
 # LittleSentenceClassifier
 
+> [!WARNING]
+> Some commit messages are AI generated because I am lazy, others arent. I am sorry about that but it is what it is
+
 Can a small stack of minGRU and Conv1d layers classify sentences well? This project tests that on Hugging Face datasets with two embedding paths: frozen Llama-3.2-1B token embeddings, and a byte-level H-Net that learns its own chunks.
 
 The backbone alternates LIVConv and minGRU blocks. Each block runs a `SandwichResidual` mixer and a SwiGLU feed-forward layer, followed by an attentive pooler and MLP head. Training uses PyTorch Lightning.
