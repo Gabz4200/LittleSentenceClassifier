@@ -1,53 +1,65 @@
+r"""
+SwiGLU channel-mixing feed-forward network.
+"""
+
 import torch
 import torch.nn.functional as F
 from torch import nn
 
 
-class SwiGLU(nn.Module):
-    def __init__(self, input_dim: int, intermediate_dim: int, output_dim: int) -> None:
+class SwiGLUFeedForward(nn.Module):
+    r"""
+    SwiGLUFeedForward(d_model, expansion_factor=2.67)
+
+    SwiGLU channel-mixing feed-forward network.
+
+    Computes :math:`\text{down}(\text{silu}(\text{gate}(x)) \odot \text{up}(x))`
+    where :math:`\odot` is element-wise multiplication.
+
+    Args:
+        d_model (int): Input and output feature dimension.
+        expansion_factor (float, optional): Expansion factor applied to
+            ``d_model`` to derive the hidden width. The hidden width is rounded
+            up to a multiple of 64 for tensor-core efficiency.
+            Default: ``2.67``.
+
+    Returns:
+        Tensor: Output tensor of the same shape as the input,
+        :math:`(\text{batch\_size}, \text{seq\_len}, \text{d\_model})`.
+
+    Examples::
+        >>> import torch
+        >>> ffn = SwiGLUFeedForward(d_model=16, expansion_factor=2.0)
+        >>> x = torch.randn(2, 5, 16)
+        >>> ffn(x).shape
+        torch.Size([2, 5, 16])
+    """
+
+    def __init__(self, d_model: int, expansion_factor: float = 2.67) -> None:
         super().__init__()
+        # Align hidden width to a multiple of 64 for tensor-core efficiency
+        raw_hidden_dim = int(d_model * expansion_factor)
+        hidden_dim = ((raw_hidden_dim + 63) // 64) * 64
 
-        self.input_dim = input_dim
-        self.intermediate_dim = intermediate_dim
-        self.output_dim = output_dim
+        self.gate_proj = nn.Linear(d_model, hidden_dim, bias=False)
+        self.up_proj = nn.Linear(d_model, hidden_dim, bias=False)
+        self.down_proj = nn.Linear(hidden_dim, d_model, bias=False)
 
-        self.in_proj: nn.Linear = nn.Linear(
-            in_features=input_dim, out_features=intermediate_dim, bias=False
+    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        r"""
+        forward(hidden_states) -> Tensor
+
+        Apply the SwiGLU feed-forward transformation.
+
+        Args:
+            hidden_states (Tensor): Input tensor of shape
+                :math:`(\text{batch\_size}, \text{seq\_len}, \text{d\_model})`.
+
+        Returns:
+            Tensor: Output tensor of the same shape as ``hidden_states``.
+        """
+        # hidden_states: (batch_size, seq_len, d_model)
+        gated_hidden = F.silu(self.gate_proj(hidden_states)) * self.up_proj(
+            hidden_states
         )
-
-        self.gate_proj: nn.Linear = nn.Linear(
-            in_features=input_dim, out_features=intermediate_dim, bias=False
-        )
-
-        self.out_proj: nn.Linear = nn.Linear(
-            in_features=intermediate_dim, out_features=output_dim, bias=False
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        gate: torch.Tensor = F.silu(self.gate_proj(x))
-        x_in: torch.Tensor = self.in_proj(x)
-        out = self.out_proj(x_in * gate)
-        return out
-
-
-class MLP(nn.Module):
-    def __init__(self, input_dim: int, intermediate_dim: int, output_dim: int) -> None:
-        super().__init__()
-
-        self.input_dim = input_dim
-        self.intermediate_dim = intermediate_dim
-        self.output_dim = output_dim
-
-        self.in_proj: nn.Linear = nn.Linear(
-            in_features=input_dim, out_features=intermediate_dim
-        )
-        self.out_proj: nn.Linear = nn.Linear(
-            in_features=intermediate_dim, out_features=output_dim
-        )
-        self.activation: nn.SiLU = nn.SiLU()
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        in_x = self.in_proj(x)
-        in_x = self.activation(in_x)
-        out_x = self.out_proj(in_x)
-        return out_x
+        return self.down_proj(gated_hidden)
